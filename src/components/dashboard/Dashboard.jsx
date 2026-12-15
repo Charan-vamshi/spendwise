@@ -13,6 +13,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../hooks/useAuth';
+import { loadSampleData } from '../../lib/sampleData';
 import StatCards from './StatCards';
 import CategoryExpenseChart from './CategoryExpenseChart';
 import MonthlyTrendChart from './MonthlyTrendChart';
@@ -20,10 +21,8 @@ import {
   Calendar,
   Plus,
   ArrowRight,
-  TrendingUp,
-  Receipt,
-  PieChart as PieIcon,
-  BarChart3,
+  Sparkles,
+  Lightbulb,
 } from 'lucide-react';
 import {
   formatCurrency,
@@ -40,6 +39,7 @@ const Dashboard = ({
   const { user } = useAuth();
   const [allTransactions, setAllTransactions] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadingSample, setLoadingSample] = useState(false);
 
   // Default selected month to current month YYYY-MM
   const currentMonthKey = useMemo(() => {
@@ -127,6 +127,61 @@ const Dashboard = ({
 
   const savings = totalIncome - totalExpenses;
 
+  // Real-formula Smart Insights for the selected month
+  const insights = useMemo(() => {
+    const list = [];
+    if (totalExpenses > 0 && monthlyExpenses.length > 0) {
+      const catMap = {};
+      let highestTx = monthlyExpenses[0];
+      monthlyExpenses.forEach((tx) => {
+        const amt = Number(tx.amount) || 0;
+        catMap[tx.category] = (catMap[tx.category] || 0) + amt;
+        if (amt > Number(highestTx.amount || 0)) highestTx = tx;
+      });
+
+      const topCategory = Object.entries(catMap).sort((a, b) => b[1] - a[1])[0];
+      if (topCategory) {
+        const pct = Math.round((topCategory[1] / totalExpenses) * 100);
+        list.push(
+          `You spent ${pct}% of your expenses on ${topCategory[0]} (${formatCurrency(topCategory[1])}).`
+        );
+      }
+
+      list.push(
+        `Highest single expense: ${formatCurrency(highestTx.amount)} on ${highestTx.category}${highestTx.note ? ` (${highestTx.note})` : ''}.`
+      );
+    }
+
+    if (totalIncome > 0) {
+      const rate = Math.round((savings / totalIncome) * 100);
+      list.push(
+        savings >= 0
+          ? `Savings rate is ${rate}% (${formatCurrency(savings)} saved).`
+          : `Expenses exceeded income by ${formatCurrency(Math.abs(savings))} this month.`
+      );
+    }
+
+    return list;
+  }, [monthlyExpenses, totalIncome, totalExpenses, savings]);
+
+  const handleLoadSampleData = async () => {
+    const confirmed = window.confirm(
+      'This will add 6 months of realistic sample transactions, budgets, and savings goals to your account. Continue?'
+    );
+    if (!confirmed) return;
+
+    setLoadingSample(true);
+    try {
+      await loadSampleData(user.id);
+      await fetchTransactions();
+    } catch (err) {
+      console.error('Error loading sample data:', err);
+      alert(err.message || 'Failed to load sample data.');
+    } finally {
+      setLoadingSample(false);
+    }
+  };
+
   // Selected month readable label
   const selectedMonthLabel = useMemo(() => {
     const found = monthOptions.find((m) => m.key === selectedMonth);
@@ -153,23 +208,36 @@ const Dashboard = ({
           </p>
         </div>
 
-        <div className="month-selector-wrapper">
-          <label htmlFor="dashboard-month-select">
-            <Calendar size={16} />
-            <span>Month:</span>
-          </label>
-          <select
-            id="dashboard-month-select"
-            className="month-select-dropdown"
-            value={selectedMonth}
-            onChange={(e) => setSelectedMonth(e.target.value)}
+        <div className="dashboard-controls-group">
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={handleLoadSampleData}
+            disabled={loadingSample}
+            title="Insert 6 months of sample transactions, budgets, and goals"
           >
-            {monthOptions.map((opt) => (
-              <option key={opt.key} value={opt.key}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
+            <Sparkles size={15} />
+            <span>{loadingSample ? 'Loading...' : 'Load Sample Data'}</span>
+          </button>
+
+          <div className="month-selector-wrapper">
+            <label htmlFor="dashboard-month-select">
+              <Calendar size={16} />
+              <span>Month:</span>
+            </label>
+            <select
+              id="dashboard-month-select"
+              className="month-select-dropdown"
+              value={selectedMonth}
+              onChange={(e) => setSelectedMonth(e.target.value)}
+            >
+              {monthOptions.map((opt) => (
+                <option key={opt.key} value={opt.key}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
       </div>
 
@@ -181,6 +249,25 @@ const Dashboard = ({
         incomeCount={monthlyIncome.length}
         expenseCount={monthlyExpenses.length}
       />
+
+      {/* Smart Insights Banner (computed from real monthly data) */}
+      {insights.length > 0 && (
+        <div className="insights-banner">
+          <div className="insights-icon-box">
+            <Lightbulb size={18} />
+          </div>
+          <div className="insights-content">
+            <span className="insights-title">
+              Monthly Insights ({selectedMonthLabel})
+            </span>
+            <div className="insights-list">
+              {insights.map((text, idx) => (
+                <span key={idx}>• {text}</span>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* 3. Interactive Charts Grid */}
       <div className="charts-grid">
