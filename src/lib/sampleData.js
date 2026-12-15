@@ -126,7 +126,7 @@ export const loadSampleData = async (userId) => {
 
   if (txError) throw txError;
 
-  // 2. Upsert sample category budgets (avoids duplicate category errors)
+  // 2. Insert sample category budgets (check existing first to avoid constraint issues)
   const sampleBudgets = [
     { user_id: userId, category: 'Food', monthly_limit: 5000 },
     { user_id: userId, category: 'Rent', monthly_limit: 12000 },
@@ -135,11 +135,23 @@ export const loadSampleData = async (userId) => {
     { user_id: userId, category: 'Bills', monthly_limit: 3000 },
   ];
 
-  const { error: budgetError } = await supabase
+  const { data: existingBudgets, error: fetchBudgetError } = await supabase
     .from('budgets')
-    .upsert(sampleBudgets, { onConflict: 'user_id,category' });
+    .select('category')
+    .eq('user_id', userId);
 
-  if (budgetError) throw budgetError;
+  if (fetchBudgetError) throw fetchBudgetError;
+
+  const existingCategories = new Set((existingBudgets || []).map((b) => b.category));
+  const newBudgets = sampleBudgets.filter((b) => !existingCategories.has(b.category));
+
+  if (newBudgets.length > 0) {
+    const { error: budgetError } = await supabase
+      .from('budgets')
+      .insert(newBudgets);
+
+    if (budgetError) throw budgetError;
+  }
 
   // 3. Insert sample savings goals (with schema fallback if current_amount missing)
   const sampleGoalsFull = [

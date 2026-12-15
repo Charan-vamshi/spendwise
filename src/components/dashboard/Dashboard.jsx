@@ -250,25 +250,6 @@ const Dashboard = ({
         expenseCount={monthlyExpenses.length}
       />
 
-      {/* Smart Insights Banner (computed from real monthly data) */}
-      {insights.length > 0 && (
-        <div className="insights-banner">
-          <div className="insights-icon-box">
-            <Lightbulb size={18} />
-          </div>
-          <div className="insights-content">
-            <span className="insights-title">
-              Monthly Insights ({selectedMonthLabel})
-            </span>
-            <div className="insights-list">
-              {insights.map((text, idx) => (
-                <span key={idx}>• {text}</span>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* 3. Interactive Charts Grid */}
       <div className="charts-grid">
         {/* Doughnut Chart: Expense by Category */}
@@ -301,6 +282,25 @@ const Dashboard = ({
           </div>
         </div>
       </div>
+
+      {/* 4. Smart Insights Banner (below charts so charts stay in frame) */}
+      {insights.length > 0 && (
+        <div className="insights-banner">
+          <div className="insights-icon-box">
+            <Lightbulb size={18} />
+          </div>
+          <div className="insights-content">
+            <span className="insights-title">
+              Monthly Insights ({selectedMonthLabel})
+            </span>
+            <div className="insights-list">
+              {insights.map((text, idx) => (
+                <span key={idx}>• {text}</span>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* 4. Recent Transactions Section */}
       <div className="recent-activity-card">
